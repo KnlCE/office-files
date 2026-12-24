@@ -1,6 +1,7 @@
 """Shared path, package, revision and preservation checks."""
 
 import hashlib
+import os
 import posixpath
 import zipfile
 from pathlib import Path
@@ -19,10 +20,50 @@ def revision(path):
     return h.hexdigest()
 
 
-def checked_path(raw, settings, exists=False):
-    p = Path(raw).expanduser().resolve()
+def allowed_roots(settings):
     roots = settings.get("allowed_roots", "")
-    roots = roots.splitlines() if isinstance(roots, str) else roots
+    return roots.splitlines() if isinstance(roots, str) else roots
+
+
+def documents_folder():
+    """The person's documents folder. Windows may keep it in OneDrive, under a local name."""
+    folder = Path.home() / "Documents"
+    if os.name == "nt":
+        import winreg
+
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            ) as key:
+                folder = Path(
+                    os.path.expandvars(winreg.QueryValueEx(key, "Personal")[0])
+                )
+        except OSError:
+            pass
+    return folder if folder.is_dir() else Path.home()
+
+
+def example_folder(settings):
+    """A folder a model can copy from an example: one this plugin may write to."""
+    for root in allowed_roots(settings):
+        if root.strip() and Path(root).expanduser().is_absolute():
+            return Path(root).expanduser()
+    return documents_folder()
+
+
+def checked_path(raw, settings, exists=False):
+    p = Path(raw).expanduser()
+    # The plugin runs in its own folder, and an update deletes that folder with everything in it.
+    if not p.is_absolute():
+        raise BadArguments(
+            "Give the full path, for example "
+            + str(example_folder(settings) / p.name)
+            + ", not "
+            + str(raw)
+        )
+    p = p.resolve()
+    roots = allowed_roots(settings)
     if roots and not any(
         p.is_relative_to(Path(r).expanduser().resolve()) for r in roots if r.strip()
     ):

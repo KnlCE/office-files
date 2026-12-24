@@ -7,6 +7,8 @@ from astra_plugin_sdk import BadArguments, NotFound
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
+from .safety import example_folder
+
 
 def obj(properties, required=()):
     return {
@@ -23,6 +25,7 @@ def arr(items, maximum=1000):
 
 S = {"type": "string", "maxLength": 100000}
 PATH = {"type": "string", "minLength": 1, "maxLength": 4096}
+FULL_PATH = {**PATH, "description": "Full path. A bare file name is refused."}
 N = {"type": "number"}
 B = {"type": "boolean"}
 I = {"type": "integer", "minimum": 0}
@@ -403,7 +406,7 @@ register(
     "office_inspect",
     "Read/search DOCX XLSX PPTX and PDF files: text, tables, sheets, formulas and cached results, PDF text per page with outline and metadata. Returns revision for editing, stable object IDs and paginated items (PDF: one item per page). Excel optionally select sheet and A1 range.",
     {
-        "input_path": PATH,
+        "input_path": FULL_PATH,
         "sheet": S,
         "range": S,
         "query": S,
@@ -477,7 +480,7 @@ for prefix, spec, operations, example in [
         prefix + "_create",
         f"Create {prefix} {ext.upper()} Office file from typed JSON spec, optionally a template. Styles, tables, images and charts where supported. Call office_help for spec details, and office_help with no tool for how to make a good one (workflows). The result's next_step says how to check it."
         + units,
-        {"output_path": PATH, "spec": spec, "overwrite": B},
+        {"output_path": FULL_PATH, "spec": spec, "overwrite": B},
         ["output_path", "spec"],
         "Создание из JSON. Сначала получите схему через office_help. output_path обязателен."
         + (
@@ -492,8 +495,8 @@ for prefix, spec, operations, example in [
         f"Edit {prefix} {ext.upper()} Office file with an atomic batch of typed operations. Get revision via office_inspect. Save to a separate output_path; explicit overwrite required for existing files. IDs refer to inspected source; slide indices are zero-based."
         + units,
         {
-            "input_path": PATH,
-            "output_path": PATH,
+            "input_path": FULL_PATH,
+            "output_path": FULL_PATH,
             "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
             "operations": arr({"oneOf": operations}),
             "overwrite": B,
@@ -511,8 +514,8 @@ register(
     "pdf_edit",
     "Edit PDF pages with an atomic batch: delete, keep (extract/split/reorder), rotate, move, insert pages of another PDF (merge). Get revision via office_inspect. Pages are zero-based and refer to the result of the previous operation. Save to a separate output_path; explicit overwrite required for existing files. Text inside a PDF is not editable: create a DOCX and office_export_pdf instead.",
     {
-        "input_path": PATH,
-        "output_path": PATH,
+        "input_path": FULL_PATH,
+        "output_path": FULL_PATH,
         "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
         "operations": arr({"oneOf": PDF_OPS}),
         "overwrite": B,
@@ -544,8 +547,8 @@ for name, desc in [
         name,
         desc + " Explicit output_path; no overwrite by default.",
         {
-            "input_path": PATH,
-            "output_path": PATH,
+            "input_path": FULL_PATH,
+            "output_path": FULL_PATH,
             "overwrite": B,
             "sheet": S,
             "encoding": S,
@@ -559,8 +562,8 @@ register(
     "office_render",
     "Render Office document/slides or PDF pages as PNG images (Office files need LibreOffice; PDF does not). Read returned PNG paths with read_image, e.g. to see a scanned PDF. Output directory must not exist.",
     {
-        "input_path": PATH,
-        "output_dir": PATH,
+        "input_path": FULL_PATH,
+        "output_dir": FULL_PATH,
         "offset": I,
         "limit": {"type": "integer", "minimum": 1, "maximum": 20},
         "scale": {"type": "number", "minimum": 0.5, "maximum": 2},
@@ -724,7 +727,21 @@ WORKFLOWS = {
 }
 
 
-def help_result(args):
+def full_example(value, folder):
+    """The example with full paths, so that a copied one is a working call."""
+    if isinstance(value, dict):
+        return {
+            k: str(folder / v)
+            if k in {"input_path", "output_path", "output_dir", "path"}
+            else full_example(v, folder)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [full_example(v, folder) for v in value]
+    return value
+
+
+def help_result(args, settings=None):
     name = args.get("tool")
     if not name:
         language = "ru" if args.get("language") == "ru" else "en"
@@ -783,5 +800,5 @@ def help_result(args):
         "tool": name,
         "help": t["help_ru"] if args.get("language") == "ru" else t["description"],
         "schema": schema,
-        "example": t["example"],
+        "example": full_example(t["example"], example_folder(settings or {})),
     }

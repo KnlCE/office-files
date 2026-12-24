@@ -1,4 +1,4 @@
-# Office Files 0.2.0
+# Office Files 0.2.1
 
 Local Astra tools for reading, creating and editing DOCX, XLSX and PPTX, and for reading and page-editing PDF, with the official Python SDK, python-docx, openpyxl, python-pptx and PDFium (pypdfium2). Microsoft Office is optional. LibreOffice enables Office→PDF/PNG export, legacy DOC/XLS/PPT conversion and formula recalculation; PDF reading, page editing and rendering need no LibreOffice.
 

@@ -1,4 +1,12 @@
-# Проверка Office Files 0.2.0
+# Проверка Office Files 0.2.1
+
+## Неполный путь к файлу
+
+На 0.2.0 вызов `word_create` с `output_path: "отчёт.docx"` или `"C:отчёт.docx"` создавал файл в папке самого плагина, и обновление его удаляло. Теперь любой неполный путь, для чтения и для записи, отклоняется до начала работы с `BAD_ARGUMENTS`. В тексте ошибки есть готовый полный путь: первая разрешённая папка из настроек, а если список пуст, папка документов пользователя (в Windows её настоящее место, в том числе в OneDrive). Пути с `~` работают как раньше. Примеры `office_help` тоже показывают полные пути.
+
+Тесты: `test_a_file_never_lands_in_the_plugins_own_folder`, `test_reading_asks_for_the_full_path_too`, `test_the_refusal_names_a_path_that_works`, `test_a_home_path_still_works`, `test_help_examples_use_full_paths`.
+
+## Проверка Office Files 0.2.0
 
 ## Тестовый чат 2026-10-26 и PDF
 

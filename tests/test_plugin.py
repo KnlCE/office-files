@@ -152,6 +152,77 @@ def ppt_spec(tmp_path):
     }
 
 
+PARAGRAPH = {"blocks": [{"type": "paragraph", "text": "Hi"}]}
+
+
+def test_a_file_never_lands_in_the_plugins_own_folder(h, tmp_path, monkeypatch):
+    """The plugin runs in its own folder, and an update deletes what lies there."""
+    monkeypatch.chdir(tmp_path)
+    names = ["report.docx", "./report.docx", "sub/report.docx", "../report.docx"]
+    if os.name == "nt":
+        # No folder on that drive, and no drive: both depend on where the plugin runs.
+        names += [tmp_path.drive + "отчёт.docx", "\\отчёт.docx"]
+    for name in names:
+        result = h.call_tool("word_create", output_path=name, spec=PARAGRAPH)
+        assert not result.success and result.code == "BAD_ARGUMENTS", name
+        assert "full path" in result.error
+        assert not Path(name).exists()
+    assert not list(tmp_path.rglob("*.docx"))
+    result = h.call_tool("office_render", input_path="a.pdf", output_dir="preview")
+    assert not result.success and "full path" in result.error
+
+
+def test_reading_asks_for_the_full_path_too(h, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    call(h, "word_create", output_path=tmp_path / "report.docx", spec=PARAGRAPH)
+    result = h.call_tool("office_inspect", input_path="report.docx")
+    assert not result.success and "full path" in result.error
+    spec = {"blocks": [{"type": "image", "path": Path(image(tmp_path)).name}]}
+    result = h.call_tool("word_create", output_path=str(tmp_path / "b.docx"), spec=spec)
+    assert not result.success and "full path" in result.error
+
+
+def test_the_refusal_names_a_path_that_works(h, tmp_path):
+    """The model retries with the path in the message, so that path must be allowed."""
+    root = tmp_path / "Мои отчёты"
+    root.mkdir()
+    h.set_config({"allowed_roots": "\nrelative\n" + str(root)})
+    result = h.call_tool("word_create", output_path="отчёт.docx", spec=PARAGRAPH)
+    assert not result.success and str(root / "отчёт.docx") in result.error
+    call(h, "word_create", output_path=root / "отчёт.docx", spec=PARAGRAPH)
+    outside = h.call_tool(
+        "word_create", output_path=str(tmp_path / "a.docx"), spec=PARAGRAPH
+    )
+    assert not outside.success and "allowed_roots" in outside.error
+
+
+def test_a_home_path_still_works(h, tmp_path, monkeypatch):
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    call(h, "word_create", output_path="~/report.docx", spec=PARAGRAPH)
+    assert (tmp_path / "report.docx").is_file()
+
+
+def test_help_examples_use_full_paths(h):
+    """A model copies the example, so a bare file name there teaches it the refused call."""
+
+    def paths(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key in {"input_path", "output_path", "output_dir", "path"}:
+                    yield item
+                else:
+                    yield from paths(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from paths(item)
+
+    for name in TOOLS:
+        found = list(paths(call(h, "office_help", tool=name)["example"]))
+        assert found or name == "office_help"
+        assert all(Path(p).is_absolute() for p in found), (name, found)
+
+
 def test_registry_help_and_validation(h):
     assert set(h.tool_names()) == set(TOOLS)
     for name, tool in TOOLS.items():
