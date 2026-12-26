@@ -1,6 +1,6 @@
 [project]
 name = "office-files"
-version = "0.2.0"
+version = "0.2.1"
 description = "Read, create and edit Word, Excel and PowerPoint files and PDF pages locally."
 requires-python = ">=3.10"
 dynamic = ["dependencies"]

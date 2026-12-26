@@ -150,7 +150,7 @@ class Runner:
         from .registry import help_result
 
         if name == "office_help":
-            return help_result(args)
+            return help_result(args, settings)
         settings = dict(settings)
         snapshots, output, target_hash = {}, None, None
         # Resolve all input resources before giving the worker its private copies.
